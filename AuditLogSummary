@@ -1,0 +1,9 @@
+AuditLogs
+| where TimeGenerated > ago(24h)
+| extend InitiatorUPN = tostring(InitiatedBy.user.userPrincipalName)
+| extend  nitiatorApp = tostring(InitiatedBy.app.displayName)
+| extend InitiatorSPN = tostring(InitiatedBy.app.servicePrincipalId)
+| extend InitiatorIP = tostring(InitiatedBy.user.ipAddress)
+| extend Operator = coalesce(InitiatorUPN, InitiatorApp, InitiatorSPN, "Unknown"),
+| extend OperatorType = case(isnotempty(InitiatorUPN), "User", isnotempty(InitiatorApp) or isnotempty(InitiatorSPN), "App/ServicePrincipal", "Unknown")
+| summarize TotalActions = count(), Succeeded = countif(Result =~ "success"), Failed = countif(Result !~ "success"),Operations = make_set(OperationName, 50), Categories = make_set(Category, 20), SourceIPs = make_set(InitiatorIP, 20), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated) by Operator, OperatorType
