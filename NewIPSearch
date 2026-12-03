@@ -1,0 +1,13 @@
+let Lookback = 30d;
+let CurrentPeriod = 1d;
+let HistoricalIPs =
+SigninLogs
+| where TimeGenerated between (ago(Lookback) .. ago(CurrentPeriod))
+| where ResultType == 0
+| summarize by UserPrincipalName, IPAddress;
+SigninLogs
+| where TimeGenerated >= ago(CurrentPeriod)
+| where ResultType == 0
+| join kind=leftanti HistoricalIPs on UserPrincipalName, IPAddress
+| summarize FirstSeen = min(TimeGenerated), LastObserved = max(TimeGenerated), SuccesfullCount = count(ResultType == 0), FailureCount = count(ResultType != 0) by UserPrincipalName, UserDisplayName, IPAddress, AuthenticationRequirement, City = tostring(LocationDetails.city), State = tostring(LocationDetails.state), Location, UserAgent, Browser = tostring(DeviceDetail.browser), OS = tostring(DeviceDetail.operatingSystem), Complaint = tostring(DeviceDetail.isCompliant), Host = tostring(DeviceDetail.displayName), ClientAppUsed, ResultDescription, AppDisplayName, ResultType
+| order by LastObserved desc
