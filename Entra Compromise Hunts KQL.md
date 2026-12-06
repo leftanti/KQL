@@ -39,9 +39,10 @@ let legacyClients = dynamic(["Exchange ActiveSync", "IMAP4", "POP3", "Authentica
 let baseline = SigninLogs
 | where TimeGenerated between (ago(lookback + baselineDays) .. ago(lookback))
 | where ResultType == "0"
-| extend Country = tostring(LocationDetails.countryOrRegion)
+| extend Country = tostring(LocationDetails.countryOrRegion),
+         ASN = tostring(AutonomousSystemNumber)
 | summarize
-    KnownIPs = make_set(IPAddress, 1000),
+    KnownASNs = make_set(ASN, 200),
     KnownCountries = make_set(Country, 100),
     KnownUAs = make_set(UserAgent, 500),
     KnownApps = make_set(AppDisplayName, 500),
@@ -51,30 +52,32 @@ let baseline = SigninLogs
 SigninLogs
 | where TimeGenerated > ago(lookback)
 | where ResultType == "0"
-| extend Country = tostring(LocationDetails.countryOrRegion)
+| extend Country = tostring(LocationDetails.countryOrRegion),
+         ASN = tostring(AutonomousSystemNumber)
 | join kind=leftouter baseline on UserPrincipalName
 | extend NoBaseline = isempty(UserPrincipalName1)
 | extend
-    NewIP = not(set_has_element(KnownIPs, IPAddress)),
+    NewASN = not(set_has_element(KnownASNs, ASN)),
     NewCountry = not(set_has_element(KnownCountries, Country)),
     NewUA = not(set_has_element(KnownUAs, UserAgent)),
     NewApp = not(set_has_element(KnownApps, AppDisplayName)),
     NewAuthMethod = not(set_has_element(KnownProtocols, AuthenticationProtocol)) or not(set_has_element(KnownClients, ClientAppUsed)),
     HighRiskAuth = AuthenticationProtocol == "deviceCode" or ClientAppUsed in (legacyClients)
-| extend NewCount = toint(NewIP) + toint(NewCountry) + toint(NewUA) + toint(NewApp) + toint(NewAuthMethod)
+| extend NewCount = toint(NewASN) + toint(NewCountry) + toint(NewUA) + toint(NewApp) + toint(NewAuthMethod)
 | extend NewAttributes = strcat_array(set_difference(pack_array(
-        iff(NewIP, "IP", ""), iff(NewCountry, "Country", ""), iff(NewUA, "UserAgent", ""),
+        iff(NewASN, "ASN", ""), iff(NewCountry, "Country", ""), iff(NewUA, "UserAgent", ""),
         iff(NewApp, "App", ""), iff(NewAuthMethod, "AuthMethod", "")), dynamic([""])), ", ")
 | where NewCount >= minNew or HighRiskAuth
 | summarize
     SignIns = count(),
     FirstSeen = min(TimeGenerated),
     LastSeen = max(TimeGenerated),
+    IPs = make_set(IPAddress, 10),
     Apps = make_set(AppDisplayName, 10),
     UserAgents = make_set(UserAgent, 5),
     AuthProtocols = make_set(AuthenticationProtocol, 5),
     ClientApps = make_set(ClientAppUsed, 5)
-    by UserPrincipalName, IPAddress, Country, NewCount, NewAttributes, HighRiskAuth, NoBaseline
+    by UserPrincipalName, ASN, Country, NewCount, NewAttributes, HighRiskAuth, NoBaseline
 | order by HighRiskAuth desc, NewCount desc, FirstSeen desc
 ```
 
