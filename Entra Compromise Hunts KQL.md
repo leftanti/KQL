@@ -77,7 +77,7 @@ SigninLogs
     UserAgents = make_set(UserAgent, 5),
     AuthProtocols = make_set(AuthenticationProtocol, 5),
     ClientApps = make_set(ClientAppUsed, 5)
-    by UserPrincipalName, ASN, Country, NewCount, NewAttributes, HighRiskAuth, NoBaseline
+    by UserPrincipalName, IPAddress, ASN, Country, NewCount, NewAttributes, HighRiskAuth, NoBaseline
 | order by HighRiskAuth desc, NewCount desc, FirstSeen desc
 ```
 
